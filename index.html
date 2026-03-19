@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PortfolioOS — Investment Terminal</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-chart-treemap@2.3.0/dist/chartjs-chart-treemap.min.js"></script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div class="ticker-wrap"><div class="ticker-track" id="tickerTrack"></div></div>
+
+<!-- Global fetch overlay — fixed so it's visible on any tab -->
+<div id="globalLoader" style="display:none;position:fixed;bottom:24px;right:28px;z-index:500;background:#0a1625;border:1px solid #2a4f7a;border-radius:10px;padding:12px 18px;display:none;align-items:center;gap:10px;font-size:11px;color:#7a9ab8;letter-spacing:.1em;box-shadow:0 4px 24px rgba(0,0,0,.5)">
+  <div class="spin"></div>
+  <span id="loaderMsg">FETCHING…</span>
+</div>
+
+<div class="wrap">
+
+<div class="hdr">
+  <div>
+    <div class="logo">PortfolioOS</div>
+    <div class="logo-sub">Investment Terminal v2.1<span class="blink">_</span></div>
+  </div>
+  <div class="hdr-r">
+    <span class="pill pill-o"><span class="dot dot-g"></span>NSE Open</span>
+    <span class="pill pill-c">NYSE Closed</span>
+    <button class="btn-ref" id="refBtn" onclick="refreshLive()">⟳ REFRESH LIVE</button>
+    <span class="ts" id="tsLabel">—</span>
+  </div>
+</div>
+
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('heatmap',this)">📊 Heatmap</button>
+  <button class="tab" onclick="switchTab('screener',this)">🔍 Screener</button>
+  <button class="tab" onclick="switchTab('dividends',this)">💰 Dividends</button>
+</div>
+
+<div class="stats">
+  <div class="sc c1"><div class="sl">Total Invested</div><div class="sv" id="sTI">—</div><div class="ss" id="sTIsub">Loading…</div></div>
+  <div class="sc c2"><div class="sl">Current Value</div><div class="sv" style="color:var(--green)" id="sCV">—</div><div class="ss">Mark-to-market</div></div>
+  <div class="sc c3"><div class="sl">Total P&amp;L</div><div class="sv" id="sPL">—</div><div class="ss" id="sPLsub">Since inception</div></div>
+  <div class="sc c4"><div class="sl">Top Gainer</div><div class="sv" style="color:var(--amber)" id="sTG">—</div><div class="ss" id="sTGsub">—</div></div>
+  <div class="sc c5"><div class="sl">Holdings</div><div class="sv" style="color:var(--purple)" id="sHC">—</div><div class="ss" id="sHCsub">2 markets</div></div>
+</div>
+
+<!-- HEATMAP TAB -->
+<div class="tab-panel active" id="tab-heatmap">
+  <div class="card">
+    <div class="card-hd"><span class="card-t">Major Indices</span><span class="badge live">LIVE DATA</span></div>
+    <div class="idx-grid" id="idxGrid"></div>
+  </div>
+  <div class="card">
+    <div class="card-hd"><span class="card-t">Commodities &amp; FX</span><span class="badge live">LIVE DATA</span></div>
+    <div class="comm-grid" id="commGrid"></div>
+  </div>
+  <div class="card">
+    <div class="card-hd">
+      <span class="card-t">Portfolio Heatmap — Your Holdings</span>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <div class="mkt-tog">
+          <button class="mkt-btn active" onclick="setMkt('all',this)">All</button>
+          <button class="mkt-btn" onclick="setMkt('India',this)">🇮🇳 India</button>
+          <button class="mkt-btn" onclick="setMkt('US',this)">🇺🇸 US</button>
+        </div>
+        <div class="leg">
+          <div class="leg-i"><div class="leg-sq" style="background:rgba(16,185,129,.75)"></div>Gain</div>
+          <div class="leg-i"><div class="leg-sq" style="background:rgba(244,63,94,.75)"></div>Loss</div>
+        </div>
+      </div>
+    </div>
+    <div class="hm-wrap">
+      <canvas id="heatCanvas"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- SCREENER TAB -->
+<div class="tab-panel" id="tab-screener">
+  <div class="card">
+    <div class="card-hd"><span class="card-t">Stock Screener — Your Portfolio</span><span class="badge live">50 HOLDINGS</span></div>
+    <div class="screener-controls">
+      <input class="s-input" id="searchInput" type="text" placeholder="Search symbol…" oninput="renderTable()">
+      <select class="s-sel" id="mktFilter" onchange="renderTable()">
+        <option value="all">All Markets</option>
+        <option value="India">🇮🇳 India (NSE)</option>
+        <option value="US">🇺🇸 US</option>
+      </select>
+      <select class="s-sel" id="perfFilter" onchange="renderTable()">
+        <option value="all">All Performance</option>
+        <option value="gain">Gainers Only</option>
+        <option value="loss">Losers Only</option>
+        <option value="big">Big Gains (&gt;50%)</option>
+        <option value="bigL">Big Loss (&gt;20%)</option>
+      </select>
+      <select class="s-sel" id="sortCol" onchange="renderTable()">
+        <option value="value">Sort: Value ↓</option>
+        <option value="perf">Sort: Return %</option>
+        <option value="invested">Sort: Invested</option>
+        <option value="pnl">Sort: P&amp;L</option>
+      </select>
+      <span class="s-count" id="rowCount"></span>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Symbol</th><th>Market</th><th>Qty</th><th>Avg Buy</th>
+            <th>Cur Price</th><th>Invested</th><th>Cur Value</th>
+            <th>P&amp;L</th><th>Return %</th><th>Performance</th>
+          </tr>
+        </thead>
+        <tbody id="tblBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- DIVIDENDS TAB -->
+<div class="tab-panel" id="tab-dividends">
+  <div class="card">
+    <div class="card-hd">
+      <span class="card-t">Dividend Income Tracker</span>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <span class="badge">EST. ANNUAL DIVIDEND INCOME</span>
+        <span style="font-family:'Syne',sans-serif;font-size:18px;font-weight:700;color:var(--green)" id="totDivIncome">—</span>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px">
+      <div class="sc c2" style="margin:0"><div class="sl">Dividend Holdings</div><div class="sv" style="color:var(--green)" id="dHCount">—</div><div class="ss">Pay dividends</div></div>
+      <div class="sc c4" style="margin:0"><div class="sl">Avg Portfolio Yield</div><div class="sv" style="color:var(--amber)" id="dAvgYield">—</div><div class="ss">Weighted by value</div></div>
+      <div class="sc c1" style="margin:0"><div class="sl">Best Yielder</div><div class="sv" style="color:var(--blue)" id="dBest">—</div><div class="ss" id="dBestSub">—</div></div>
+    </div>
+    <div class="div-grid" id="divGrid"></div>
+  </div>
+  <div class="card">
+    <div class="card-hd"><span class="card-t">Growth Holdings (No Dividends)</span><span class="badge">CAPITAL APPRECIATION</span></div>
+    <div class="div-grid" id="noDivGrid"></div>
+  </div>
+</div>
+
+</div><!-- /wrap -->
+
+<script src="app.js" defer></script>
+</body>
+</html>
